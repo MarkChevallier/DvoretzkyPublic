@@ -1,4 +1,4 @@
-theory Filtration_Sequence_Extensions
+theory Filtration_Sequence_Auxiliary
   imports 
     "HOL-Probability.Probability"
 

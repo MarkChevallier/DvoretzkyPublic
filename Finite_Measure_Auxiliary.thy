@@ -1,6 +1,6 @@
 (* Author: Mark Chevallier *)
 
-theory Finite_Measure_Extensions
+theory Finite_Measure_Auxiliary
   imports 
     "Lp.Lp"
 

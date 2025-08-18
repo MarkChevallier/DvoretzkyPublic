@@ -1,7 +1,7 @@
 theory Kolmogorov_Inequality
   imports "HOL-Probability.Probability"
     "Lp.Lp"
-    Filtration_Sequence_Extensions
+    Filtration_Sequence_Auxiliary
 begin
 
 primrec list_of_list :: "'a list \<Rightarrow> 'a list list" where
