@@ -4,6 +4,7 @@ theory Dvoretzky
   imports "HOL-Probability.Stopping_Time" "Real_Power.RealPower"
     "HOL-Probability.Probability"
     "List-Index.List_Index"
+    "Lp.Lp"
 
 begin
 
@@ -6210,6 +6211,14 @@ proof -
   qed
 qed
 
+lemma (in finite_measure) integrable_second_moment:
+  fixes X Y :: "'a \<Rightarrow> real"
+  assumes "X \<in> borel_measurable M" "Y \<in> borel_measurable M"
+    "integrable M (\<lambda>x. (X x)^2)" "integrable M (\<lambda>x. (Y x)^2)"
+  shows "integrable M (\<lambda>x. (X x) * (Y x))"
+  using assms Holder_inequality(1) [where ?p="2" and ?q="2" and ?f="X" and ?g="Y" and ?M="M"]
+  by auto
+
 lemma (in finite_measure) integrable_mults:
   fixes f :: "nat \<Rightarrow> 'a \<Rightarrow> real"
   assumes fpint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. f (I!i) x))"
@@ -6273,7 +6282,7 @@ lemma (in prob_space) kolmogorov_inequality:
   fixes f g :: "nat \<Rightarrow> 'a \<Rightarrow> real" 
     and m :: nat
     and \<epsilon> :: real
-  assumes fpint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. f (I!i) x))" and
+  assumes f2int:"\<forall>n. integrable M (\<lambda>x. (f n x)^2)" and
     gint:"\<forall>n. integrable M (g n)" and
     fexp:"\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M g borel) (f (Suc n)) x = 0" and
     epos:"\<epsilon>>0" and
@@ -6282,33 +6291,23 @@ lemma (in prob_space) kolmogorov_inequality:
     \<le> (\<Sum>i\<in>{0..m}. expectation (\<lambda>x. (f i x)^2)) / (\<epsilon>^2)"
 proof -
   have fint:"\<forall>n. integrable M (f n)"
-    using fpint integrable_mults
+    using f2int assms filtration_sequence_filtration integrableD measurable_from_subalg 
+      square_integrable_imp_integrable
+    by metis
+  then have fmes:"\<forall>n. f n \<in> borel_measurable M"
     by blast
   have fexptr:"\<forall>n. \<forall>k>n. AE x in M. (real_cond_exp M (filtration_sequence n M g borel) (f k)) x = 0"
     using real_cond_exp_Suc_r_imp_AE_geq fint fexp gint 
     by blast
-  have f2int:"\<forall>n. integrable M (\<lambda>x. (f n x)^2)"
-    using fpint integrable_mults
-    by presburger
   have fijint:"\<forall>j k. integrable M (\<lambda>x. f j x * f k x)"
   proof -
     {fix j k :: nat
-      fix I :: "nat list"
-      assume "I = [j,k]"
-      then have "length I > 0"
-        by simp
-      then have "integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. f (I!i) x))"
-        using fpint 
-        by blast
-      then have "integrable M (\<lambda>x. f j x * f k x)"
-        using \<open>I = [j,k]\<close>
-        by simp}
+      have "integrable M (\<lambda>x. f j x * f k x)"
+        using assms integrable_second_moment [where ?X="f j" and ?Y="f k"] fmes
+        by blast}
     then show ?thesis
       by auto
   qed
-  have fmes:"\<forall>n. f n \<in> borel_measurable M"
-    using fint 
-    by blast
   have f2mes:"\<forall>n x. (\<lambda>x. (f n x)^2) \<in> borel_measurable M"
     using f2int 
     by blast
@@ -6342,67 +6341,78 @@ proof -
   have Smes:"\<forall>n. ?S n \<in> borel_measurable M"
     using assms(1)
     by (simp add: borel_measurable_sum fmes)
-  have fpintm:"\<forall>I m. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. f (m+1+I!i) x))"
-    using fpint 
-    by fastforce
   have fint1m:"\<forall>n m. integrable M (f (m+1+n))"
-    using fpint integrable_mults 
+    using fint integrable_mults 
     by blast
   have fmesm:"\<forall>n m. f (m+1+n) \<in> borel_measurable M"
     using fint1m
     by blast
-  have "\<forall>n. ?S n \<in> borel_measurable (?F n)"
+  have Smes:"\<forall>n. ?S n \<in> borel_measurable (?F n)"
     using 0 atLeastAtMost_iff borel_measurable_sum
     by metis
   have Sint:"\<forall>n. integrable M (?S n)"
     using fint
     by auto
+  then have Smesm:"\<forall>n. ?S n \<in> borel_measurable M"
+    by blast
+  have S2int:"\<forall>n. integrable M (\<lambda>x. (?S n x)^2)"
+  proof -
+    {fix n :: nat
+    have "(\<lambda>x. (?S n x)^2) \<in> borel_measurable M"
+      using borel_measurable_power borel_measurable_sum fmes
+      by metis
+    have "integrable M (\<lambda>x. ?S2 n x)"
+    proof -
+      have 0:"finite ({0..n}::nat set)" by simp
+      have "\<And>i. i \<in> {0..n} \<Longrightarrow> integrable M (\<lambda>x. (f i x)^2)"
+        using f2int by blast
+      then show ?thesis
+        using 0 Bochner_Integration.integrable_sum 
+        by fast
+    qed
+    have "integrable M (\<lambda>x. (n + 1) * ?S2 n x)"
+      using Bochner_Integration.integrable_mult_right \<open>integrable M (\<lambda>x. \<Sum>i = 0..n. (f i x)\<^sup>2)\<close> 
+      by blast
+    have "\<And>x. (?S n x)^2 \<le> (n + 1) * ?S2 n x"
+    proof -
+      {fix x :: 'a
+      have "(\<Sum>i\<in>{0..n}. f i x)^2 \<le> (\<Sum>i\<in>{0..n}. (f i x)^2) * (\<Sum>i\<in>{0..n}. (1::real)^2)"
+        using Cauchy_Schwarz_ineq_sum power2_eq_square power_mult_distrib power_one 
+          verit_prod_simplify(1) verit_prod_simplify(2)
+      proof -
+        have f1: "\<forall>f fa N. (\<Sum>n\<in>N. (f (n::nat)::real) * fa n)\<^sup>2 \<le> (\<Sum>n\<in>N. (f n)\<^sup>2) * (\<Sum>n\<in>N. (fa n)\<^sup>2)"
+          using Cauchy_Schwarz_ineq_sum by blast
+        have "\<exists>fa. (\<lambda>n. (fa n)\<^sup>2) = (\<lambda>n. 1) \<and> (\<lambda>n. f n x * fa n) = (\<lambda>n. f n x)"
+          by (meson power_one verit_prod_simplify(2))
+        then show ?thesis
+          using f1 by (metis (no_types) power_one)
+      qed}
+      then show "\<And>x. (?S n x)^2 \<le> (n + 1) * ?S2 n x"
+        by (simp add: mult_ac)
+    qed
+    then have "AE x in M. norm ((?S n x)^2) \<le> (n + 1) * ?S2 n x"
+      by simp
+    then have "AE x in M. norm ((?S n x)^2) \<le> norm ((n + 1) * ?S2 n x)"
+      by force
+    have "integrable M (\<lambda>x. (?S n x)^2)"
+      using Bochner_Integration.integrable_bound [where ?M="M" and ?f="\<lambda>x. (n+1)*?S2 n x"
+          and ?g="\<lambda>x. (?S n x)^2"] 
+          \<open>integrable M (\<lambda>x. (n + 1) * ?S2 n x)\<close>
+          \<open>AE x in M. norm ((?S n x)^2) \<le> norm ((n + 1) * ?S2 n x)\<close> 
+          \<open>(\<lambda>x. (?S n x)^2) \<in> borel_measurable M\<close>
+      by blast}
+    then show ?thesis 
+      by blast
+  qed
   have Sijint:"\<forall>j k. integrable M (\<lambda>x. (?S j x) * (?S k x))"
   proof -
     {fix j k :: nat
-      fix I :: "nat list list"
-      assume "I = [list_from_fun (Suc j) (\<lambda>x. nat x), list_from_fun (Suc k) (\<lambda>x. nat x)]"
-      then have "length I > 0 \<and> (\<forall>i\<in>{0..<length I}. length (I!i)>0)"
-        using \<open>I = [list_from_fun (Suc j) (\<lambda>x. nat x), list_from_fun (Suc k) (\<lambda>x. nat x)]\<close> 
-          list_from_fun_length
-        by (metis One_nat_def atLeastLessThan_iff cancel_comm_monoid_add_class.diff_cancel 
-            length_Cons length_greater_0_conv less_Suc_eq less_one list.size(3) nth_Cons')
-      then have "integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. (\<Sum>j\<in>{0..<length (I!i)}. f (I!i!j) x)))"
-        using fpint integrable_mults
-        by presburger
-      then have "integrable M (\<lambda>x. (\<Sum>l\<in>{0..<length (list_from_fun (Suc j) (\<lambda>x. nat x))}. 
-        f ((list_from_fun (Suc j) (\<lambda>x. nat x))!l) x) 
-          * (\<Sum>l\<in>{0..<length (list_from_fun (Suc k) (\<lambda>x. nat x))}. 
-            f ((list_from_fun (Suc k) (\<lambda>x. nat x))!l) x))"
-        using \<open>I = [list_from_fun (Suc j) (\<lambda>x. nat x), list_from_fun (Suc k) (\<lambda>x. nat x)]\<close>
-        by auto
-      then have "\<forall>n. \<forall>x. (\<Sum>j\<in>{0..<length (list_from_fun (Suc n) (\<lambda>x. nat x))}. 
-        f ((list_from_fun (Suc n) (\<lambda>x. nat x))!j) x) = ?S n x"
-      proof -
-        have "\<forall>n. \<forall>x. \<forall>l<length (list_from_fun (Suc n) (\<lambda>q. nat q)). 
-          f ((list_from_fun (Suc n) (\<lambda>q. nat q))!l) x = f l x"
-          using list_from_fun_correct list_from_fun_length nat_int
-          by metis
-        then have "\<forall>n. {0..<length (list_from_fun (Suc n) (\<lambda>x. nat x))} = {0..n}"
-          using list_from_fun_length 
-          by (metis atLeastLessThanSuc_atLeastAtMost)
-        then have "\<forall>n. \<forall>x. \<forall>l\<in>{0..<length (list_from_fun (Suc n) (\<lambda>q. nat q))}. 
-          f ((list_from_fun (Suc n) (\<lambda>q. nat q))!l) x = f l x"
-          using \<open>\<forall>n. \<forall>x. \<forall>l<length (list_from_fun (Suc n) (\<lambda>q. nat q)). 
-            f ((list_from_fun (Suc n) (\<lambda>q. nat q))!l) x = f l x\<close>
-          by (meson atLeastLessThan_iff)
-        then show ?thesis
-          using \<open>\<forall>n. {0..<length (list_from_fun (Suc n) (\<lambda>x. nat x))} = {0..n}\<close>
-          by simp
-      qed
-      then have "integrable M (\<lambda>x. (?S j x) * (?S k x))"
-        using \<open>integrable M (\<lambda>x. (\<Sum>l\<in>{0..<length (list_from_fun (Suc j) (\<lambda>x. nat x))}. 
-          f ((list_from_fun (Suc j) (\<lambda>x. nat x))!l) x) 
-            * (\<Sum>l\<in>{0..<length (list_from_fun (Suc k) (\<lambda>x. nat x))}. 
-              f ((list_from_fun (Suc k) (\<lambda>x. nat x))!l) x))\<close>
-        by presburger}
+      have "integrable M (\<lambda>x. ?S j x * ?S k x)"
+        using S2int integrable_second_moment [where ?X="?S j" and ?Y="?S k"] Smesm
+        by blast
+    }
     then show ?thesis
-      by blast
+      by auto
   qed
   have S2int:"\<forall>n. integrable M (\<lambda>x. (?S n x)^2)"
   proof -
@@ -6947,11 +6957,10 @@ proof -
             = (\<lambda>x. (\<Prod>i\<in>{0..<length ?I}. (\<Sum>j\<in>{0..<length (?I!i)}. f (?I!i!j) x)))" 
             by presburger
           then have "integrable M (\<lambda>x. (\<Sum>i\<in>{0..k}. f i x)^2)"
-            using fpint integrable_mults(7) 
-              \<open>length ?I > 0 \<and> (\<forall>i\<in>{0..<length ?I}. length (?I!i) > 0)\<close>
-            by presburger
+            using S2int 
+            by blast
           then have "integrable M (\<lambda>x. (f (Suc k) x)^2)"
-            using fpint integrable_mults 
+            using f2int 
             by presburger
           let ?I2= "[list_from_fun (Suc k) (\<lambda>x. nat x),[Suc k]]"
           have "{0..<length ?I2} = {0,1} \<and> length (?I2!0) = Suc k \<and> length (?I2!1) = 1"
@@ -6978,9 +6987,9 @@ proof -
             = (\<lambda>x. (\<Prod>i\<in>{0..<length ?I2}. (\<Sum>j\<in>{0..<length (?I2!i)}. f (?I2!i!j) x)))"
             by presburger
           then have "integrable M (\<lambda>x. (\<Sum>i\<in>{0..k}. f i x) * f (Suc k) x)"
-            using fpint integrable_mults(7) 
-              \<open>length ?I2 > 0 \<and> (\<forall>i\<in>{0..<length ?I2}. length (?I2!i) > 0)\<close>
-            by presburger
+            using Smesm \<open>integrable M (\<lambda>x. (\<Sum>i = 0..k. f i x)\<^sup>2)\<close> 
+              \<open>integrable M (\<lambda>x. (f (Suc k) x)\<^sup>2)\<close> fmes integrable_second_moment 
+            by blast
           then have "integrable M (\<lambda>x. 2 * ((\<Sum>i\<in>{0..k}. f i x) * f (Suc k) x))"
             using Bochner_Integration.integrable_mult_right
             by blast
@@ -7039,7 +7048,7 @@ proof -
         have "integrable M (\<lambda>x. (\<Sum>i\<in>{0..k}. (f i x)^2))"
         proof -
           have "\<forall>i. integrable M (\<lambda>x. (f i x)^2)"
-            using fpint integrable_mults(3)
+            using f2int
             by meson
           then show ?thesis 
             by auto
@@ -7048,7 +7057,7 @@ proof -
           expectation (\<lambda>x. (\<Sum>i\<in>{0..k}. (f i x)^2) + (f (Suc k) x)^2) 
           + expectation (\<lambda>x. 2 * (\<Sum>i\<in>{0..k}. f i x) * (f (Suc k) x))"
           using Bochner_Integration.integral_add [where ?M="M" and ?f="\<lambda>x. (\<Sum>i\<in>{0..k}. (f i x)^2)"
-              and ?g="\<lambda>x. (f (Suc k) x)^2"] 2 fpint integrable_mults(3)
+              and ?g="\<lambda>x. (f (Suc k) x)^2"] 2 f2int
           by presburger
         then have "expectation (\<lambda>x. (\<Sum>i\<in>{0..Suc k}. f i x)^2) = 
           expectation (\<lambda>x. (\<Sum>i\<in>{0..Suc k}. (f i x)^2)) 
@@ -7124,13 +7133,21 @@ proof -
   then have "\<forall>n. expectation (\<lambda>x. (\<Sum>i\<in>{0..n}. f i x)^2) 
     = expectation (\<lambda>x. (\<Sum>i\<in>{0..n}. (f i x)^2))"
     by blast
-  then have "prob (?T m) \<le> expectation (\<lambda>x. (\<Sum>i\<in>{0..m}. (f i x)^2)) / (\<epsilon>^2)"
+  have "\<And>i. i \<in> {0..m} \<Longrightarrow> integrable M (\<lambda>x. (f i x)^2)"
+    using f2int 
+    by blast
+  then have "expectation (\<lambda>x. (\<Sum> i\<in>{0..m}. (f i x)^2)) 
+    = (\<Sum> i\<in>{0..m}. expectation (\<lambda>x. (f i x)^2))"
+    by (simp add: Bochner_Integration.integral_sum)
+  have "prob (?T m) \<le> expectation (\<lambda>x. (\<Sum> i\<in>{0..m}. (f i x)^2)) / (\<epsilon>^2)"
     using \<open>prob (?T m) \<le> expectation (\<lambda>x. (?S m x)^2) / (\<epsilon>^2)\<close>
+      \<open>\<And>n. expectation (\<lambda>x. (\<Sum>i = 0..n. f i x)\<^sup>2) = expectation (\<lambda>x. \<Sum>i = 0..n. (f i x)\<^sup>2)\<close> 
+      \<open>\<And>n. prob {x \<in> space M. \<epsilon> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = 0..k. f i x\<bar>)} 
+        \<le> expectation (\<lambda>x. (\<Sum>i = 0..n. f i x)\<^sup>2) / \<epsilon>\<^sup>2\<close> 
     by presburger
   then show ?thesis
-    using fpint integrable_mults(3) Bochner_Integration.integral_sum 
-      [where ?I="{0..m}" and ?M="M" and ?f="f"]
-    by simp
+    using \<open>expectation (\<lambda>x. (\<Sum> i\<in>{0..m}. (f i x)^2)) = (\<Sum> i\<in>{0..m}. expectation (\<lambda>x. (f i x)^2))\<close>
+    by metis
 qed
 
 lemma emeasure_measure_inf:
@@ -8975,27 +8992,21 @@ theorem (in prob_space) rv_convergence_crit:
   assumes X2sum: "summable (\<lambda>n. expectation (\<lambda>x. (X n x)^2))"
     and Xexp:"\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M X borel) (X (Suc n)) x = 0"
     and Xexp0:"expectation (X 0) = 0"
-    and Xpint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. X (I!i) x))"
+    and X2int:"\<forall>n. integrable M (\<lambda>x. (X n x)^2)"
+    and Xmes:"\<forall>n. X n \<in> borel_measurable M"
   shows "AE x in M. summable (\<lambda>n. X n x)"
 proof -
-  have Xpintm:"\<forall>I m. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. X (m+1+I!i) x))"
-    using Xpint 
-    by fastforce
-  have Xint1:"\<forall>n. integrable M (X n)"
-    using Xpint integrable_mults 
+  have Xint:"\<forall>n. integrable M (X n)"
+    using X2int square_integrable_imp_integrable Xmes
     by blast
-  have Xint1m:"\<forall>n m. integrable M (X (m+1+n))"
-    using Xpint integrable_mults 
-    by blast
-  have Xmes:"\<forall>n. X n \<in> borel_measurable M"
-    using Xint1
+  then have Xint1m:"\<forall>n m. integrable M (X (m+1+n))"
     by blast
   have Xmesm:"\<forall>n m. X (m+1+n) \<in> borel_measurable M"
     using Xint1m
     by blast
   then have Xexpm:"\<forall>n m. AE x in M. real_cond_exp M (filtration_sequence n M (\<lambda>i. X (m+1+i)) borel)
     ((\<lambda>i. X (m+1+i)) (Suc n)) x = 0"
-    using real_cond_exp_filtration_shift Xint1 Xexp
+    using real_cond_exp_filtration_shift Xint Xexp
     by blast
   let ?F="\<lambda>n. filtration_sequence n M X borel"
   have XFmes:"\<forall>n. \<forall>m\<ge>n. X n \<in> borel_measurable (?F m)"
@@ -9015,7 +9026,7 @@ proof -
         using Xexp 
         by blast
       then have "expectation (X (Suc n)) = 0"
-        using Xint1 SFAF sigma_finite_subalgebra.real_cond_exp_int(2) integral_eq_zero_AE 
+        using Xint SFAF sigma_finite_subalgebra.real_cond_exp_int(2) integral_eq_zero_AE 
         by metis}
     then have "\<forall>n>0. expectation (X n) = 0"
       using gr0_implies_Suc by auto
@@ -9171,7 +9182,7 @@ proof -
   proof -
     {fix m :: nat
       have Xmint:"\<And>i. integrable M (\<lambda>x. X (m+1+i) x)"
-        using Xint1
+        using Xint
         by blast
       then have 5:"\<And>n. \<forall>\<delta>>0. {x\<in>space M. \<delta> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = 0..k. X (m+1+i) x\<bar>)}
         = {x\<in>space M. \<delta> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = m+1..m+1+k. X i x\<bar>)}"
@@ -9213,7 +9224,7 @@ proof -
   proof -
     {fix m :: nat
       have Xmint:"\<And>i. integrable M (\<lambda>x. X (m+1+i) x)"
-        using Xint1
+        using Xint
         by blast
       then have 5:"\<And>n. \<forall>\<delta>>0. measure M {x\<in>space M. \<delta> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = 0..k. X (m+1+i) x\<bar>)}
         = measure M {x\<in>space M. \<delta> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = m+1..m+1+k. X i x\<bar>)}"
@@ -9244,9 +9255,9 @@ proof -
   qed
   {fix m n :: nat and \<delta> :: real
     assume "\<delta>>0"
-    have 6:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. \<Prod>i\<in>{0..<length I}. X (m+1+(I!i)) x)"
-      using Xpint 
-      by fastforce
+    have 6:"\<forall>n. integrable M (\<lambda>x. (X (m+1+n) x)^2)"
+      using X2int 
+      by auto
     have "\<forall>n. (\<lambda>i x. X (m+1+i) x) n \<in> borel_measurable 
       (filtration_sequence n M (\<lambda>i x. X (m+1+i) x) borel)"
       using filtration_sequence_measurable Xmes le_refl
@@ -9513,7 +9524,7 @@ theorem (in prob_space) Dvoretzky_stochastic_approximation:
     and TadX:"\<forall>n. T n \<in> borel_measurable (filtration_sequence n M X borel)"
     and YadX:"\<forall>n. Y n \<in> borel_measurable (filtration_sequence n M X borel)"
     and Xmes:"\<forall>n. X n \<in> measurable M borel"
-    and Ypint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x))"
+    and Y2int:"\<forall>n. integrable M (\<lambda>x. (Y n x)^2)"
     and Xsucdep:"\<forall>n. (\<lambda>x. X (Suc n) x) = (\<lambda>x. T n x + Y n x)"
     and Yexp:"\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M X borel) (Y n) x = 0"
     and Yexp0:"expectation (Y 0) = 0"
@@ -9534,11 +9545,11 @@ proof -
   then have sTmes_mult:"\<forall>n m. (\<lambda>x. sgn (T n x) * sgn (T m x)) \<in> borel_measurable M"
     using borel_measurable_times
     by blast
-  have Yint:"\<forall>n. integrable M (Y n)" 
-    using Ypint integrable_mults
+  have Ymes:"\<forall>n. (Y n) \<in> borel_measurable M"
+    using YadX filtration_sequence_filtration(2) measurable_from_subalg Xmes
     by blast
-  have Y2int:"\<forall>n. integrable M (\<lambda>x. (Y n x)^2)"
-    using Ypint integrable_mults
+  then have Yint:"\<forall>n. integrable M (Y n)"
+    using Y2int square_integrable_imp_integrable 
     by blast
   have SAF:"\<forall>n. subalgebra M (?F n)"
     using filtration_sequence_filtration(2) Xmes
@@ -9649,50 +9660,25 @@ proof -
     by simp
   have TposZ2:"\<forall>x n. T n x > 0 \<longrightarrow> ?Z n x = Y n x"
     by simp
-  have Zpint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x))"
+  have Z2int:"\<forall>n. integrable M (\<lambda>x. (?Z n x)^2)"
   proof -
-    {fix I :: "nat list"
-      assume "length I > 0"
-      then have YI:"integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x))"
-        using Ypint
-        by blast
-      then have YB:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x)) \<in> borel_measurable M"
-        by blast
-      have sITmes:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. sgn (T (I!i) x))) \<in> borel_measurable M"
-        using \<open>length I > 0\<close> sTMrv borel_measurable_list_prod [where ?f="\<lambda>n x. sgn (T n x)" 
-            and ?M="M" and ?I="I"]
-        by presburger
-      have "\<forall>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) =
-        (\<Prod>i\<in>{0..<length I}. sgn (T (I!i) x)) * (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        by (simp add: prod.distrib)
-      then have ZImes:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x)) \<in> borel_measurable M"
-        using sITmes YB borel_measurable_times
-        by simp
-      then have "\<forall>x. \<forall>i\<in>{0..<length I}. norm (?Z (I!i) x) \<le> norm (Y (I!i) x)"
-        using \<open>length I > 0\<close> \<open>\<forall>x. \<forall>n. norm (?Z n x) \<le> norm (Y n x)\<close> 
-        by fast
-      then have "\<forall>x. (\<Prod>i\<in>{0..<length I}. norm (?Z (I!i) x)) 
-        \<le> (\<Prod>i\<in>{0..<length I}. norm (Y (I!i) x))"
-        by (meson norm_ge_zero prod_mono)
-      then have "\<forall>x. norm (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) \<le> norm (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        using prod_norm
-        by (metis (mono_tags, lifting) prod.cong)
-      then have "AE x in M. norm (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) 
-        \<le> norm (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        by blast
-      then have "integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x))"
-        using YI ZImes Bochner_Integration.integrable_bound [where ?M="M" 
-            and ?f="\<lambda>x. \<Prod>i\<in>{0..<length I}. Y (I!i) x" and ?g="\<lambda>x. \<Prod>i\<in>{0..<length I}. ?Z (I!i) x"]
-        by blast}
+    {fix n :: nat
+    have "\<And>x. (?Z n x)^2 = (sgn (T n x)) ^ 2 * (Y n x) ^ 2"
+      by algebra
+    then have "\<And>x. norm ((?Z n x) ^ 2) \<le> norm ((Y n x) ^ 2)"
+      using \<open>\<forall>x. \<forall>n. norm (?Z n x) \<le> norm (Y n x)\<close> norm_imp_pos_and_ge norm_power power_mono
+      by metis
+    then have "integrable M (\<lambda>x. (?Z n x)^2)"
+      using Y2int Z2Mrv Bochner_Integration.integrable_bound
+      by blast}
     then show ?thesis
-      by presburger
+      by blast
   qed
   then have Zint:"\<forall>n. integrable M (?Z n)"
-    using integrable_mults(1) [where ?f="?Z"]
-    by argo
-  then have Z2int:"\<forall>n. integrable M (\<lambda>x. (?Z n x)^2)"
-    using Zpint integrable_mults(3) [where ?f="?Z"]
-    by argo
+    using ZMrv square_integrable_imp_integrable 
+    by blast
+  then have Zmes:"\<forall>n. ?Z n \<in> borel_measurable M"
+    by blast
   have SFAF:"\<forall>n. sigma_finite_subalgebra M (?F n)"
     unfolding sigma_finite_subalgebra_def 
     using SAF prob_space_axioms prob_space_imp_subprob_space prob_space_restr_to_subalg 
@@ -9798,7 +9784,7 @@ proof -
   then have "\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M ?Z borel) (?Z (Suc n)) x = 0"
     by blast
   then have "AE x in M. summable (\<lambda>n. ?Z n x)"
-    using Zpint \<open>summable (\<lambda>n. expectation (\<lambda>x. (?Z n x)^2))\<close> \<open>expectation (?Z 0) = 0\<close>
+    using Z2int Zmes \<open>summable (\<lambda>n. expectation (\<lambda>x. (?Z n x)^2))\<close> \<open>expectation (?Z 0) = 0\<close>
       rv_convergence_crit [where ?X="?Z"]
     by presburger
   have "AE x in M. (eventually (\<lambda>n. norm (Y n x) \<le> a n) sequentially)"
@@ -10170,7 +10156,7 @@ theorem (in prob_space) Dvoretzky_stochastic_approximation_extension:
     and \<beta>adX:"\<forall>n. \<beta> n \<in> borel_measurable (filtration_sequence n M X borel)"
     and \<gamma>adX:"\<forall>n. \<gamma> n \<in> borel_measurable (filtration_sequence n M X borel)"
     and Xmes:"\<forall>n. X n \<in> measurable M borel"
-    and Ypint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x))"
+    and Y2int:"\<forall>n. integrable M (\<lambda>x. (Y n x)^2)"
     and Xsucdep:"\<forall>n. (\<lambda>x. X (Suc n) x) = (\<lambda>x. T n x + Y n x)"
     and Yexp:"\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M X borel) (Y n) x = 0"
     and Yexp0:"expectation (Y 0) = 0"
@@ -10219,11 +10205,11 @@ proof -
   then have sTmes_mult:"\<forall>n m. (\<lambda>x. sgn (T n x) * sgn (T m x)) \<in> borel_measurable M"
     using borel_measurable_times
     by blast
-  have Yint:"\<forall>n. integrable M (Y n)" 
-    using Ypint integrable_mults
+  have Ymes:"\<forall>n. (Y n) \<in> borel_measurable M"
+    using YadX filtration_sequence_filtration(2) measurable_from_subalg Xmes
     by blast
-  have Y2int:"\<forall>n. integrable M (\<lambda>x. (Y n x)^2)"
-    using Ypint integrable_mults
+  have Yint:"\<forall>n. integrable M (Y n)"
+    using Ymes Y2int square_integrable_imp_integrable 
     by blast
   have SAF:"\<forall>n. subalgebra M (?F n)"
     using filtration_sequence_filtration(2) Xmes
@@ -10399,51 +10385,25 @@ proof -
     by simp
   have TposZ2:"\<forall>x n. T n x > 0 \<longrightarrow> ?Z n x = Y n x"
     by simp
-  have Zpint:"\<forall>I. length I > 0 \<longrightarrow> integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x))"
+  have Z2int:"\<forall>n. integrable M (\<lambda>x. (?Z n x)^2)"
   proof -
-    {fix I :: "nat list"
-      assume "length I > 0"
-      then have YI:"integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x))"
-        using Ypint
-        by blast
-      then have YB:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. Y (I!i) x)) \<in> borel_measurable M"
-        by blast
-      have sITmes:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. sgn (T (I!i) x))) \<in> borel_measurable M"
-        using \<open>length I > 0\<close> sTMrv borel_measurable_list_prod 
-          [where ?f="\<lambda>n x. sgn (T n x)" and ?M="M" and ?I="I"]
-        by presburger
-      have "\<forall>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) =
-        (\<Prod>i\<in>{0..<length I}. sgn (T (I!i) x)) * (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        by (simp add: prod.distrib)
-      then have ZImes:"(\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x)) \<in> borel_measurable M"
-        using sITmes YB borel_measurable_times
-        by simp
-      then have "\<forall>x. \<forall>i\<in>{0..<length I}. norm (?Z (I!i) x) \<le> norm (Y (I!i) x)"
-        using \<open>length I > 0\<close> \<open>\<forall>x. \<forall>n. norm (?Z n x) \<le> norm (Y n x)\<close> 
-        by fast
-      then have "\<forall>x. (\<Prod>i\<in>{0..<length I}. norm (?Z (I!i) x)) 
-        \<le> (\<Prod>i\<in>{0..<length I}. norm (Y (I!i) x))"
-        by (meson norm_ge_zero prod_mono)
-      then have "\<forall>x. norm (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) 
-        \<le> norm (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        using prod_norm
-        by (metis (mono_tags, lifting) prod.cong)
-      then have "AE x in M. norm (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x) 
-        \<le> norm (\<Prod>i\<in>{0..<length I}. Y (I!i) x)"
-        by blast
-      then have "integrable M (\<lambda>x. (\<Prod>i\<in>{0..<length I}. ?Z (I!i) x))"
-        using YI ZImes Bochner_Integration.integrable_bound [where ?M="M" 
-            and ?f="\<lambda>x. \<Prod>i\<in>{0..<length I}. Y (I!i) x" and ?g="\<lambda>x. \<Prod>i\<in>{0..<length I}. ?Z (I!i) x"]
-        by blast}
+    {fix n :: nat
+    have "\<And>x. (?Z n x)^2 = (sgn (T n x)) ^ 2 * (Y n x) ^ 2"
+      by algebra
+    then have "\<And>x. norm ((?Z n x) ^ 2) \<le> norm ((Y n x) ^ 2)"
+      using \<open>\<forall>x. \<forall>n. norm (?Z n x) \<le> norm (Y n x)\<close> norm_imp_pos_and_ge norm_power power_mono
+      by metis
+    then have "integrable M (\<lambda>x. (?Z n x)^2)"
+      using Y2int Z2Mrv Bochner_Integration.integrable_bound
+      by blast}
     then show ?thesis
-      by presburger
+      by blast
   qed
   then have Zint:"\<forall>n. integrable M (?Z n)"
-    using integrable_mults(1) [where ?f="?Z"]
-    by argo
-  then have Z2int:"\<forall>n. integrable M (\<lambda>x. (?Z n x)^2)"
-    using Zpint integrable_mults(3) [where ?f="?Z"]
-    by argo
+    using ZMrv square_integrable_imp_integrable 
+    by blast
+  then have Zmes:"\<forall>n. ?Z n \<in> borel_measurable M"
+    by blast
   have SFAF:"\<forall>n. sigma_finite_subalgebra M (?F n)"
     unfolding sigma_finite_subalgebra_def 
     using SAF prob_space_axioms prob_space_imp_subprob_space prob_space_restr_to_subalg 
@@ -10558,7 +10518,7 @@ proof -
   then have "\<forall>n. AE x in M. real_cond_exp M (filtration_sequence n M ?Z borel) (?Z (Suc n)) x = 0"
     by blast
   then have "AE x in M. summable (\<lambda>n. ?Z n x)"
-    using Zpint \<open>summable (\<lambda>n. expectation (\<lambda>x. (?Z n x)^2))\<close> \<open>expectation (?Z 0) = 0\<close>
+    using Zmes Z2int \<open>summable (\<lambda>n. expectation (\<lambda>x. (?Z n x)^2))\<close> \<open>expectation (?Z 0) = 0\<close>
       rv_convergence_crit [where ?X="?Z"]
     by presburger
   have "AE x in M. (eventually (\<lambda>n. norm (Y n x) \<le> a n) sequentially)"
