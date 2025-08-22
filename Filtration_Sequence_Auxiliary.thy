@@ -181,7 +181,7 @@ proof -
     by (metis (no_types, lifting))
 qed
     
-text\<open>filtration created by sequence of random variables\<close>
+text\<open>natural filtration from a sequence of random variables\<close>
 definition filtration_sequence :: "nat \<Rightarrow> 'a measure \<Rightarrow> (nat \<Rightarrow> 'a \<Rightarrow> 'b) \<Rightarrow> 'b measure \<Rightarrow> 'a measure" 
   where
 "filtration_sequence n X f M = measure_of (space X) (sigma_sequence n (space X) f M) (emeasure X)"

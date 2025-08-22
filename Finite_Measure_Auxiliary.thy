@@ -6,6 +6,8 @@ theory Finite_Measure_Auxiliary
 
 begin
 
+text\<open>Various helper lemmas in finite measure theory\<close>
+
 lemma prod_list_shift:
   fixes A B :: "real list" and a b :: nat
   assumes "\<forall>i\<in>{a..a+b}. A!i = B!(i-a)"
@@ -210,14 +212,6 @@ proof -
     using limI 
     by auto
 qed
-
-lemma (in finite_measure) integrable_second_moment:
-  fixes X Y :: "'a \<Rightarrow> real"
-  assumes "X \<in> borel_measurable M" "Y \<in> borel_measurable M"
-    "integrable M (\<lambda>x. (X x)^2)" "integrable M (\<lambda>x. (Y x)^2)"
-  shows "integrable M (\<lambda>x. (X x) * (Y x))"
-  using assms Holder_inequality(1) [where ?p="2" and ?q="2" and ?f="X" and ?g="Y" and ?M="M"]
-  by auto
 
 lemma (in finite_measure) LIMSEQ_meas_conv_Un_1:
   fixes A :: "nat \<Rightarrow> 'a set" and B :: "'a set"

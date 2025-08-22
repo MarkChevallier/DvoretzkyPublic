@@ -23,7 +23,8 @@ proof -
     by argo
 qed
 
-lemma duboisreymond_test_real_pos:
+text\<open>First, we prove the standard du Bois-Reymond test for positive sequences\<close>
+theorem duboisreymond_test_real_pos:
   fixes a :: "nat \<Rightarrow> real"
   assumes "\<forall>n. a n > 0"
   shows "summable a = (\<exists>b. (\<forall>\<epsilon>. eventually (\<lambda>n. b n > \<epsilon>) sequentially) 
@@ -1263,7 +1264,7 @@ proof -
 qed
 
 text \<open>du Bois-Reymond test for non-negative sequences\<close>
-lemma duboisreymond_test_real_nn:
+theorem duboisreymond_test_real_nn:
   fixes a :: "nat \<Rightarrow> real"
   assumes "\<forall>n. a n \<ge> 0" 
   shows "summable a = (\<exists>b. (\<forall>\<epsilon>. eventually (\<lambda>n. b n > \<epsilon>) sequentially) 

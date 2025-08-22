@@ -4,7 +4,6 @@ theory Divergence_Comparison_Test
 begin
 
 subsection \<open>Divergence comparison test\<close>
-
 theorem divergence_comparison_test:
   fixes a b :: "nat \<Rightarrow> real"
   assumes "\<forall>n. a n \<ge> 0" "\<not>summable a" "\<forall>n. b n \<ge> a n"

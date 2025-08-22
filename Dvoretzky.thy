@@ -220,6 +220,7 @@ next
     by metis 
 qed
 
+text\<open>next two lemmas show properties of the B variable in the Dvoretzky proof\<close>
 lemma convergent_prod_b:
   fixes b :: "nat \<Rightarrow> real"
   assumes "summable b" "\<forall>n. b n \<ge> 0"
@@ -265,12 +266,18 @@ proof -
     by presburger
 qed
 
-lemma B_props_1:
-  fixes b B :: "nat \<Rightarrow> real"
-  assumes "\<forall>n. b n \<ge> 0" "summable b" "B = (\<lambda>n. (\<Prod>i\<in>{0..n}. 1 + b i))"
-  shows "\<And>n. B n > 0" "\<And>n. B n \<ge> 1" "incseq B" "decseq (\<lambda>n. 1/(B n))"
-    "\<And>n m. B (m+n)/B m = (\<Prod>i\<in>{m+1..n+m}. (1 + (b i)))" "convergent B"
-    "\<exists>L\<ge>1. B \<longlonglongrightarrow> L" "\<exists>L>0. L\<le>1 \<and> (\<lambda>n. 1 / (B n)) \<longlonglongrightarrow> L"
+lemma B_props:
+  fixes b :: "nat \<Rightarrow> real"
+  defines B_defn:"B \<equiv> (\<lambda>n. (\<Prod>i\<in>{0..n}. 1 + b i))"
+  assumes "\<forall>n. b n \<ge> 0" "summable b" 
+  shows "\<And>n. B n > 0" 
+    and "\<And>n. B n \<ge> 1" 
+    and "incseq B" 
+    and "decseq (\<lambda>n. 1/(B n))"
+    and "\<And>n m. B (m+n)/B m = (\<Prod>i\<in>{m+1..n+m}. (1 + (b i)))" 
+    and "convergent B"
+    and "\<exists>L\<ge>1. B \<longlonglongrightarrow> L" 
+    and "\<exists>L>0. L\<le>1 \<and> (\<lambda>n. 1 / (B n)) \<longlonglongrightarrow> L"
 proof -
   have seq:"\<And>n::nat. {..n} = {0..n}"
       by auto
@@ -278,10 +285,10 @@ proof -
     have "B n \<ge> 1"
     proof (induction n)
       case 0 
-      then show ?case using assms(1,3) by auto
+      then show ?case using assms(2) B_defn by simp
     next
       case (Suc n)
-      then show ?case using assms(1,3) prod_ge_1
+      then show ?case using assms(2) prod_ge_1 B_defn
         by (smt (verit, best))
     qed}
   then show "\<And>n. B n \<ge> 1" by blast
@@ -294,9 +301,9 @@ proof -
       then show ?case by simp
     next
       case (Suc n)
-      have "\<And>m. B (m+Suc n) = B (m+n) * (1 + b (m+Suc n))" using assms(3) by auto
+      have "\<And>m. B (m+Suc n) = B (m+n) * (1 + b (m+Suc n))" using B_defn by auto
       then have "\<And>m. B (m+Suc n) \<ge> B (m+n)" using \<open>\<And>n. B n > 0\<close>
-        by (simp add: assms(1))
+        by (simp add: assms(2))
       then show ?case using Suc.IH order.trans 
         by blast
     qed}
@@ -307,7 +314,7 @@ proof -
     using \<open>\<And>n. B n \<ge> 1\<close> decseq_def frac_le incseq_def order_refl zero_le_one
     by (smt (verit, del_insts))
   then show "\<And>n m. B (m+n)/B m = (\<Prod>i\<in>{m+1..n+m}. (1 + (b i)))" 
-    using add_pos_nonneg assms(1,3) prod_div_seq zero_less_one
+    using add_pos_nonneg assms(2) B_defn prod_div_seq zero_less_one
     by metis
   have "convergent_prod (\<lambda>n. 1 + b n)"
     using convergent_prod_b assms 
@@ -319,14 +326,14 @@ proof -
   then have conv11:"\<not>((\<lambda>n. \<Prod>i\<le>n. (\<lambda>m. 1 + b m) i) \<longlonglongrightarrow> 0)"
   proof -
     have "\<not>(\<exists>i. (\<lambda>m. 1 + b m) i = 0)"
-      using assms(1)
+      using assms(2)
       by (smt (verit, ccfv_SIG))
     then show ?thesis
       using conv1
       by blast
   qed
   then show "convergent B" 
-    using conv1 assms(3) seq
+    using conv1 B_defn seq
     by simp
   then show "\<exists>L\<ge>1. B \<longlonglongrightarrow> L" 
     using assms Lim_bounded2 \<open>\<And>n. 1 \<le> B n\<close> convergentD
@@ -338,29 +345,7 @@ proof -
     by metis
 qed
 
-lemma B_props:
-  fixes b :: "nat \<Rightarrow> real"
-  defines "B \<equiv> (\<lambda>n. (\<Prod>i\<in>{0..n}. 1 + b i))"
-  assumes "\<forall>n. b n \<ge> 0" "summable b" 
-  shows "\<And>n. B n > 0" 
-    and "\<And>n. B n \<ge> 1" 
-    and "incseq B" 
-    and "decseq (\<lambda>n. 1/(B n))"
-    and "\<And>n m. B (m+n)/B m = (\<Prod>i\<in>{m+1..n+m}. (1 + (b i)))" 
-    and "convergent B"
-    and "\<exists>L\<ge>1. B \<longlonglongrightarrow> L" 
-    and "\<exists>L>0. L\<le>1 \<and> (\<lambda>n. 1 / (B n)) \<longlonglongrightarrow> L"
-proof -
-  show "\<And>n. B n > 0" using B_props_1 assms by blast
-  show "\<And>n. B n \<ge> 1" using B_props_1 assms by blast
-  show "incseq B" using B_props_1 assms by blast
-  show "decseq (\<lambda>n. 1/(B n))" using B_props_1 assms by meson
-  show "\<And>n m. B (m+n)/B m = (\<Prod>i\<in>{m+1..n+m}. (1 + (b i)))" using B_props_1(5) assms by blast
-  show "convergent B" using B_props_1 assms by meson
-  show "\<exists>L\<ge>1. B \<longlonglongrightarrow> L" using B_props_1 assms by metis
-  show "\<exists>L>0. L\<le>1 \<and> (\<lambda>n. 1 / (B n)) \<longlonglongrightarrow> L" using B_props_1 assms by metis
-qed
-
+text\<open>Now, we build the main preparatory lemma\<close>
 lemma prep_for_prep_Dvoretzky_A:
   fixes a b c \<delta> \<xi> B :: "nat \<Rightarrow> real"
   assumes "\<forall>n. a n \<ge> 0" "\<forall>n. b n \<ge> 0" "\<forall>n. c n \<ge> 0" "\<forall>n. \<xi> n \<ge> 0"
@@ -1427,6 +1412,7 @@ proof -
     by force
 qed
 
+text\<open>miscellaneous helper lemmas\<close>
 lemma sum_shift_equiv:
   fixes a b n :: nat and f :: "nat \<Rightarrow> real"
   assumes "\<forall>i\<in>{a..b+a}. f i = f (i-a)"
@@ -1619,7 +1605,7 @@ next
     by auto
 qed
 
-lemma prod_sum_sum_prod_overcomplicated:
+lemma prod_sum_sum_prod_A:
   fixes A :: "real list list" and a :: "real list"
   assumes "length a > 0" "\<forall>i<length A. length (A!i) > 0"
   shows "\<exists>a' A'. (\<Prod>i\<in>{0..length (rev A)}. (\<Sum>j\<in>{0..length ((a#(rev A))!i)-1}. ((a#(rev A))!i)!j))
@@ -2398,7 +2384,7 @@ proof -
             \<and> (set a \<union> (\<Union>i\<in>{0..<length AA}. set (AA!i))) 
               = (set a' \<union> (\<Union>i\<in>{0..<length A'}. set (A'!i)))
             \<and> length a' > 0 \<and> (\<forall>i<length A'. length (A'!i) > 0)"
-    using prod_sum_sum_prod_overcomplicated a_defn
+    using prod_sum_sum_prod_A a_defn
     by blast
   then obtain a' A' where a'_defn:"(\<Prod>i\<in>{0..length (rev A)-1}. (\<Sum>j\<in>{0..length ((rev(A))!i)-1}.
               (rev(A))!i!j))
@@ -2772,7 +2758,7 @@ proof -
 qed
 
 lemma (in prob_space) prob_sets_limits:
-  fixes g :: "nat \<Rightarrow> 'a set" and P :: "real \<Rightarrow> bool"
+  fixes g :: "nat \<Rightarrow> 'a set"
   assumes "\<forall>n. (prob (\<Union>j\<in>{0..n}. g j)) < x" "range g \<subseteq> sets M"
   shows "(prob (\<Union>j\<in>{0..}. g j)) \<le> x"
 proof -
@@ -2853,7 +2839,7 @@ proof -
 qed
 
 lemma (in prob_space) union_from_n_finite:
-  fixes f :: "nat \<Rightarrow> 'a set" and n m :: nat and N :: "'a measure"
+  fixes f :: "nat \<Rightarrow> 'a set" and n m :: nat
   assumes "range f \<subseteq> events"
   shows "prob (\<Union>j\<in>{n..n+m}. f j) = (\<Sum>j\<in>{0..m}. prob (disjointed (\<lambda>j. f (j+n)) j))"
 proof -
@@ -2893,7 +2879,7 @@ proof -
 qed
 
 lemma (in prob_space) union_from_n_finite2:
-  fixes f :: "nat \<Rightarrow> 'a set" and m :: nat and N :: "'a measure"
+  fixes f :: "nat \<Rightarrow> 'a set" and m :: nat
   assumes "range f \<subseteq> events"
   shows "prob (\<Union>j\<in>{..<m}. f j) = (\<Sum>j\<in>{..<m}. prob (disjointed (\<lambda>j. f j) j))"
 proof (cases "m>0")
@@ -3413,7 +3399,7 @@ proof -
     by blast
 qed
 
-lemma convlims:
+lemma convlims_leq:
   fixes f g :: "nat \<Rightarrow> real"
   assumes "convergent f" "convergent g" "\<forall>n. f n \<le> g n"
   shows "lim f \<le> lim g"
@@ -3865,7 +3851,7 @@ proof -
         \<le> lim (\<lambda>n. (\<Sum>i\<in>{0..n}. (expectation (\<lambda>x. (X (m+1+i) x)^2)) / (\<delta>^2)))"
     using cmax prsta 
       \<open>\<And>n m \<delta>. 0 < \<delta> \<Longrightarrow> prob {x \<in> space M. \<delta> \<le> (MAX k\<in>{0..n}. \<bar>\<Sum>i = 0..k. X (m + 1 + i) x\<bar>)} 
-        \<le> (\<Sum>i = 0..n. expectation (\<lambda>x. (X (m + 1 + i) x)\<^sup>2)) / \<delta>\<^sup>2\<close> convlims 
+        \<le> (\<Sum>i = 0..n. expectation (\<lambda>x. (X (m + 1 + i) x)\<^sup>2)) / \<delta>\<^sup>2\<close> convlims_leq 
       \<open>\<forall>\<delta>>0. \<forall>m. convergent (\<lambda>n. (\<Sum>i\<in>{0..n}. expectation (\<lambda>x. (X (m+1+i) x)^2)) / (\<delta>^2))\<close>
       \<open>\<forall>\<delta>>0. \<forall>m. (\<lambda>n. (\<Sum>i\<in>{0..n}. expectation (\<lambda>x. (X (m+1+i) x)^2)) / (\<delta>^2))
         = (\<lambda>n. (\<Sum>i\<in>{0..n}. (expectation (\<lambda>x. (X (m+1+i) x)^2)) / (\<delta>^2)))\<close>

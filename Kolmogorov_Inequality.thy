@@ -4,6 +4,7 @@ theory Kolmogorov_Inequality
     Filtration_Sequence_Auxiliary
 begin
 
+text\<open>helper lemmas for Kolmogorov\<close>
 primrec list_of_list :: "'a list \<Rightarrow> 'a list list" where
 "list_of_list [] = []" |
 "list_of_list (x#xs) = ([x])#(list_of_list xs)"
@@ -243,7 +244,6 @@ lemma (in finite_measure) integrable_second_moment:
   shows "integrable M (\<lambda>x. (X x) * (Y x))"
   using assms Holder_inequality(1) [where ?p="2" and ?q="2" and ?f="X" and ?g="Y" and ?M="M"]
   by auto
-
 
 subsection\<open>Kolmogorov inequality: more general than the typical statement,
 as there is no requirement for independent random variables, but random variables can be
